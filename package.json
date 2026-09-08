@@ -1,0 +1,34 @@
+{
+  "name": "cnarcade",
+  "version": "1.0.0",
+  "description": "Fullscreen arcade cabinet front-end launcher",
+  "main": "src/main.js",
+  "author": "Nicholas",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.cnarcade.launcher",
+    "productName": "CNArcade",
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}
