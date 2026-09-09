@@ -187,10 +187,27 @@
     cancelComboHold();
   });
 
+  function gamepadHeldIds() {
+    const ids = [];
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const pad of pads) {
+      if (!pad) continue;
+      pad.buttons.forEach((b, i) => { if (b && b.pressed) ids.push('GP' + i); });
+    }
+    return ids;
+  }
+
+  function currentHeldIds() {
+    const ids = new Set(heldCodes);
+    gamepadHeldIds().forEach((id) => ids.add(id));
+    return ids;
+  }
+
   function checkComboHeld() {
     const combo = config.settingsCombo || [];
     if (!combo.length) return;
-    const allHeld = combo.every((c) => heldCodes.has(c));
+    const held = currentHeldIds();
+    const allHeld = combo.every((c) => held.has(c));
     if (allHeld && !comboTimer) {
       startComboHold();
     }
@@ -205,7 +222,8 @@
       const pct = Math.min(1, elapsed / holdMs);
       comboFill.style.strokeDashoffset = String(283 - 283 * pct);
       const combo = config.settingsCombo || [];
-      const stillHeld = combo.every((c) => heldCodes.has(c));
+      const held = currentHeldIds();
+      const stillHeld = combo.every((c) => held.has(c));
       if (!stillHeld) { cancelComboHold(); return; }
       if (pct >= 1) {
         cancelComboHold();
@@ -228,29 +246,92 @@
 
   // ---- gamepad polling (bonus nav for joystick-mode hardware) ----
 
+  function getFocusableEls(container) {
+    return Array.from(container.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => el.offsetParent !== null);
+  }
+
+  function gpMoveFocus(container, delta) {
+    const els = getFocusableEls(container);
+    if (!els.length) return;
+    const idx = els.indexOf(document.activeElement);
+    const next = (idx + delta + els.length) % els.length;
+    els[next].focus();
+  }
+
+  function gpFocusFirst(container) {
+    const els = getFocusableEls(container);
+    if (els.length) els[0].focus();
+  }
+
+  function gpActivateFocused(container) {
+    const els = getFocusableEls(container);
+    const el = document.activeElement;
+    if (!el || !els.includes(el)) return;
+    if (el.tagName === 'INPUT' && el.type === 'checkbox') el.click();
+    else if (el.tagName === 'BUTTON') el.click();
+    else el.focus();
+  }
+
   const gpState = { lastMove: 0, lastButtons: [] };
   function pollGamepads() {
+    if (listeningForCombo) {
+      const pressed = gamepadHeldIds();
+      if (pressed.length) {
+        pressed.forEach((id) => comboCapture.add(id));
+        renderComboCaptureDisplay();
+        clearTimeout(comboCaptureTimer);
+        comboCaptureTimer = setTimeout(() => finishComboCapture(), 500);
+      }
+      requestAnimationFrame(pollGamepads);
+      return;
+    }
+
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const now = performance.now();
+
+    if (!listeningForHome && settingsEl.classList.contains('hidden') && modalRoot.children.length === 0) {
+      checkComboHeld();
+    }
+
     for (const pad of pads) {
       if (!pad) continue;
-      if (settingsEl.classList.contains('hidden')) {
-        const ax = pad.axes[0] || 0;
-        const ay = pad.axes[1] || 0;
-        const dpadLeft = pad.buttons[14] && pad.buttons[14].pressed;
-        const dpadRight = pad.buttons[15] && pad.buttons[15].pressed;
-        const dpadUp = pad.buttons[12] && pad.buttons[12].pressed;
-        const dpadDown = pad.buttons[13] && pad.buttons[13].pressed;
+      if (listeningForHome) continue;
+      const ax = pad.axes[0] || 0;
+      const ay = pad.axes[1] || 0;
+      const dpadLeft = pad.buttons[14] && pad.buttons[14].pressed;
+      const dpadRight = pad.buttons[15] && pad.buttons[15].pressed;
+      const dpadUp = pad.buttons[12] && pad.buttons[12].pressed;
+      const dpadDown = pad.buttons[13] && pad.buttons[13].pressed;
+      const aBtn = pad.buttons[0] && pad.buttons[0].pressed;
+      const bBtn = pad.buttons[1] && pad.buttons[1].pressed;
+
+      const modalOpen = modalRoot.children.length > 0;
+      const settingsOpen = !settingsEl.classList.contains('hidden');
+
+      if (modalOpen || settingsOpen) {
+        const container = modalOpen ? modalRoot : settingsEl;
+        if (now - gpState.lastMove > 220) {
+          if (ay < -0.5 || dpadUp) { gpMoveFocus(container, -1); gpState.lastMove = now; }
+          else if (ay > 0.5 || dpadDown) { gpMoveFocus(container, 1); gpState.lastMove = now; }
+        }
+        if (aBtn && !gpState.lastButtons[0]) gpActivateFocused(container);
+        if (bBtn && !gpState.lastButtons[1]) {
+          if (modalOpen) closeModal();
+          else closeSettings();
+        }
+      } else {
         if (now - gpState.lastMove > 220) {
           if (ax < -0.5 || dpadLeft) { moveFocusGrid(-1, 0); gpState.lastMove = now; }
           else if (ax > 0.5 || dpadRight) { moveFocusGrid(1, 0); gpState.lastMove = now; }
           else if (ay < -0.5 || dpadUp) { moveFocusGrid(0, -1); gpState.lastMove = now; }
           else if (ay > 0.5 || dpadDown) { moveFocusGrid(0, 1); gpState.lastMove = now; }
         }
-        const aBtn = pad.buttons[0] && pad.buttons[0].pressed;
         if (aBtn && !gpState.lastButtons[0]) launchFocused();
-        gpState.lastButtons[0] = aBtn;
       }
+      gpState.lastButtons[0] = aBtn;
+      gpState.lastButtons[1] = bBtn;
     }
     requestAnimationFrame(pollGamepads);
   }
@@ -266,6 +347,7 @@
     settingsEl.classList.remove('hidden');
     heldCodes.clear();
     renderItemList();
+    gpFocusFirst(settingsEl);
   }
   function closeSettings() {
     settingsEl.classList.add('hidden');
@@ -521,6 +603,7 @@
       saveItem(index, item);
       closeModal();
     });
+    gpFocusFirst(modalRoot);
   }
 
   function openUrlModal(index) {
@@ -559,6 +642,7 @@
       saveItem(index, item);
       closeModal();
     });
+    gpFocusFirst(modalRoot);
   }
 
   function showConfirm(title, body, onConfirm) {
@@ -576,6 +660,7 @@
     `;
     document.getElementById('c-cancel').addEventListener('click', closeModal);
     document.getElementById('c-ok').addEventListener('click', () => { closeModal(); onConfirm(); });
+    gpFocusFirst(modalRoot);
   }
 
   function escapeAttr(s) {

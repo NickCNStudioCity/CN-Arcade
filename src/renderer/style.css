@@ -206,6 +206,8 @@ button.ghost { background: transparent; border-color: #33334a; }
 button.danger { background: #3a1620; border-color: #6b2434; color: #ff9aab; }
 button.danger:hover { background: #4a1a28; }
 button:focus-visible, .tile:focus-visible { outline: 2px solid #7c5cff; }
+.settings button:focus, .settings input:focus,
+.modal button:focus, .modal input:focus { outline: 2px solid #7c5cff; outline-offset: 1px; }
 
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
 .key-chip {
