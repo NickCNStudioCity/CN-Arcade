@@ -133,6 +133,7 @@
   let listeningForHome = null; // callback
   let listeningForCombo = false;
   let comboCapture = new Set();
+  let comboBaseline = new Set(); // ids already held when capture started (e.g. the button used to open the dialog)
   let comboCaptureTimer = null;
 
   function isFallbackOverride(e) {
@@ -277,7 +278,7 @@
   const gpState = { lastMove: 0, lastButtons: [] };
   function pollGamepads() {
     if (listeningForCombo) {
-      const pressed = gamepadHeldIds();
+      const pressed = gamepadHeldIds().filter((id) => !comboBaseline.has(id));
       if (pressed.length) {
         pressed.forEach((id) => comboCapture.add(id));
         renderComboCaptureDisplay();
@@ -422,9 +423,10 @@
     btn.textContent = 'Hold your combo now...';
     btn.classList.add('listening');
     comboCapture = new Set();
+    comboBaseline = new Set(gamepadHeldIds());
     listeningForCombo = true;
     clearTimeout(comboCaptureTimer);
-    comboCaptureTimer = setTimeout(() => finishComboCapture(), 4000);
+    comboCaptureTimer = setTimeout(() => finishComboCapture(), 20000);
   });
 
   function renderComboCaptureDisplay() {
@@ -433,6 +435,7 @@
 
   async function finishComboCapture() {
     listeningForCombo = false;
+    comboBaseline = new Set();
     const btn = document.getElementById('bind-combo');
     btn.classList.remove('listening');
     btn.textContent = 'Set Combo';
